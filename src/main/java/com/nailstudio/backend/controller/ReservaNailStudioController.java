@@ -8,9 +8,9 @@ import com.nailstudio.backend.repository.ClienteRepository;
 import com.nailstudio.backend.repository.PromocionNailStudioRepository;
 import com.nailstudio.backend.repository.ReservaNailStudioRepository;
 import com.nailstudio.backend.repository.ServicioNailStudioRepository;
-import com.nailstudio.backend.service.FlowPaymentService;
-import com.nailstudio.backend.service.FlowPaymentService.FlowNotConfiguredException;
-import com.nailstudio.backend.service.FlowPaymentService.PaymentLink;
+import com.nailstudio.backend.service.MercadoPagoPaymentService;
+import com.nailstudio.backend.service.MercadoPagoPaymentService.MercadoPagoNotConfiguredException;
+import com.nailstudio.backend.service.MercadoPagoPaymentService.PaymentLink;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -42,19 +42,19 @@ public class ReservaNailStudioController {
     private final ServicioNailStudioRepository servicios;
     private final PromocionNailStudioRepository promociones;
     private final ClienteRepository clientes;
-    private final FlowPaymentService flow;
+    private final MercadoPagoPaymentService mercadoPago;
 
     public ReservaNailStudioController(
             ReservaNailStudioRepository reservas,
             ServicioNailStudioRepository servicios,
             PromocionNailStudioRepository promociones,
             ClienteRepository clientes,
-            FlowPaymentService flow) {
+            MercadoPagoPaymentService mercadoPago) {
         this.reservas = reservas;
         this.servicios = servicios;
         this.promociones = promociones;
         this.clientes = clientes;
-        this.flow = flow;
+        this.mercadoPago = mercadoPago;
     }
 
     @PostMapping
@@ -92,12 +92,11 @@ public class ReservaNailStudioController {
             reservation.setFechaCreacion(LocalDateTime.now());
             reservas.save(reservation);
 
-            PaymentLink link = flow.createPayment(reservation);
-            reservation.setFlowToken(link.token());
-            reservation.setFlowOrder(link.flowOrder());
+            PaymentLink link = mercadoPago.createPayment(reservation);
+            reservation.setMercadoPagoPreferenceId(link.preferenceId());
             reservas.save(reservation);
             return ResponseEntity.ok(new CheckoutResponse(reservation.getId(), link.url()));
-        } catch (FlowNotConfiguredException exception) {
+        } catch (MercadoPagoNotConfiguredException exception) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("message", exception.getMessage()));
         } catch (SlotUnavailableException exception) {
@@ -298,7 +297,7 @@ public class ReservaNailStudioController {
                 reservation.getSubtotal(),
                 reservation.getDescuento(),
                 reservation.getTotal(),
-                "flow");
+                "mercadopago");
     }
 
     public record CustomerRequest(String firstName, String lastName, String email, String phone) {

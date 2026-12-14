@@ -394,7 +394,7 @@ class NailStudioApiTest {
     }
 
     @Test
-    void checkoutDoesNotTrustClientPriceOrClaimSuccessWithoutFlowConfiguration() throws Exception {
+    void checkoutDoesNotTrustClientPriceOrClaimSuccessWithoutMercadoPagoConfiguration() throws Exception {
         String date = LocalDate.now().plusDays(1).toString();
         mockMvc.perform(post("/api/v1/reservations")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -406,7 +406,7 @@ class NailStudioApiTest {
                                 }
                                 """.formatted(date)))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("FLOW_API_KEY")));
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("MERCADOPAGO_ACCESS_TOKEN")));
 
         var reservation = reservations.findAll().get(0);
         org.junit.jupiter.api.Assertions.assertEquals(18000, reservation.getTotal());

@@ -58,7 +58,7 @@ public class SecurityConfig {
                                 "/api/contacto",
                                 "/api/v1/contacto",
                                 "/api/v1/reservations",
-                                "/api/v1/payments/flow/confirmation").permitAll()
+                                "/api/v1/payments/mercadopago/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations/mine")
                         .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.GET,
@@ -67,8 +67,7 @@ public class SecurityConfig {
                                 "/api/v1/promotions/**",
                                 "/api/v1/reservations/*",
                                 "/api/v1/clientes/session",
-                                "/api/clientes/session",
-                                "/api/v1/payments/flow/return").permitAll()
+                                "/api/clientes/session").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations")
                         .hasAnyRole("ADMIN", "VENDEDOR")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

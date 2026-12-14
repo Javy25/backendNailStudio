@@ -67,9 +67,6 @@ public class ReservaNailStudio {
     @Column(nullable = false)
     private LocalDateTime fechaCreacion = LocalDateTime.now();
 
-    @Column(length = 200)
-    private String flowToken;
-
-    @Column(length = 50)
-    private String flowOrder;
+    @Column(length = 100)
+    private String mercadoPagoPreferenceId;
 }
