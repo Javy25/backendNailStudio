@@ -105,6 +105,48 @@ class MercadoPagoPaymentServiceTest {
     }
 
     @Test
+    void rejectsSandboxPreferenceWithoutId() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.mercadopago.test/checkout/preferences"))
+                .andRespond(withSuccess("""
+                        {"sandbox_init_point":"https://sandbox.example/checkout"}
+                        """, MediaType.APPLICATION_JSON));
+
+        MercadoPagoPaymentService service = service(
+                mock(ReservaNailStudioRepository.class), builder);
+        MercadoPagoPaymentService.MercadoPagoApiException exception =
+                assertThrows(MercadoPagoPaymentService.MercadoPagoApiException.class,
+                        () -> service.createPayment(reservation()));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+        assertEquals("Mercado Pago no devolvió el identificador de la preferencia.",
+                exception.getMessage());
+        server.verify();
+    }
+
+    @Test
+    void rejectsSandboxPreferenceWithoutSandboxInitPoint() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.mercadopago.test/checkout/preferences"))
+                .andRespond(withSuccess("""
+                        {"id":"sandbox-preference","init_point":"https://mercadopago.example/checkout"}
+                        """, MediaType.APPLICATION_JSON));
+
+        MercadoPagoPaymentService service = service(
+                mock(ReservaNailStudioRepository.class), builder);
+        MercadoPagoPaymentService.MercadoPagoApiException exception =
+                assertThrows(MercadoPagoPaymentService.MercadoPagoApiException.class,
+                        () -> service.createPayment(reservation()));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+        assertEquals("Mercado Pago no devolvió la URL de checkout de sandbox.",
+                exception.getMessage());
+        server.verify();
+    }
+
+    @Test
     void createsProductionPreferenceAndUsesInitPoint() {
         ReservaNailStudio reservation = reservation();
         RestClient.Builder builder = RestClient.builder();
