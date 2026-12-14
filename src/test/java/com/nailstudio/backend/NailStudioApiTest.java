@@ -72,6 +72,13 @@ class NailStudioApiTest {
     private JavaMailSender mailSender;
 
     @Test
+    void expiredSessionCookieDoesNotBlockPublicPromotions() throws Exception {
+        mockMvc.perform(get("/api/v1/promotions")
+                        .cookie(new Cookie("NAILSTUDIO_AUTH", "expired-token")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void registrationHashesPasswordAndLoginReturnsStoreJwt() throws Exception {
         String email = "customer-" + System.nanoTime() + "@gmail.com";
         mockMvc.perform(post("/api/clientes")

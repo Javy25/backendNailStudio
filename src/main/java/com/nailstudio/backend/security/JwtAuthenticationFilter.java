@@ -18,7 +18,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
-/** Lee el Bearer token, valida su firma y carga la identidad en el contexto de Spring Security. */
+/** Lee el JWT, valida su firma y carga la identidad en el contexto de Spring Security. */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -69,10 +69,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } catch (JwtException | IllegalArgumentException e) {
             SecurityContextHolder.clearContext();
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write("{\"error\":\"El token Bearer no es válido o expiró.\"}");
+            filterChain.doFilter(request, response);
         }
     }
 }
