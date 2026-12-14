@@ -12,6 +12,7 @@ import com.nailstudio.backend.service.MercadoPagoPaymentService;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.MercadoPagoApiException;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.MercadoPagoNotConfiguredException;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.PaymentLink;
+import com.nailstudio.backend.service.PaymentInstructionEmailService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,7 @@ public class ReservaNailStudioController {
     private final PromocionNailStudioRepository promociones;
     private final ClienteRepository clientes;
     private final MercadoPagoPaymentService mercadoPago;
+    private final PaymentInstructionEmailService paymentInstructions;
     private final int paymentHoldMinutes;
 
     public ReservaNailStudioController(
@@ -53,12 +55,14 @@ public class ReservaNailStudioController {
             PromocionNailStudioRepository promociones,
             ClienteRepository clientes,
             MercadoPagoPaymentService mercadoPago,
+            PaymentInstructionEmailService paymentInstructions,
             @Value("${nailstudio.payments.reservation-hold-minutes:15}") int paymentHoldMinutes) {
         this.reservas = reservas;
         this.servicios = servicios;
         this.promociones = promociones;
         this.clientes = clientes;
         this.mercadoPago = mercadoPago;
+        this.paymentInstructions = paymentInstructions;
         this.paymentHoldMinutes = Math.max(1, paymentHoldMinutes);
     }
 
@@ -100,6 +104,7 @@ public class ReservaNailStudioController {
             PaymentLink link = mercadoPago.createPayment(reservation);
             reservation.setMercadoPagoPreferenceId(link.preferenceId());
             reservas.save(reservation);
+            paymentInstructions.sendPaymentInstructions(reservation);
             return ResponseEntity.ok(
                     new CheckoutResponse(reservation.getId(), link.url()));
         } catch (MercadoPagoNotConfiguredException exception) {

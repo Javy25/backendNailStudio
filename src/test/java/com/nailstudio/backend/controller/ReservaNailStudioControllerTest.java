@@ -10,6 +10,7 @@ import com.nailstudio.backend.security.JwtService;
 import com.nailstudio.backend.service.MercadoPagoPaymentService;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.MercadoPagoApiException;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.PaymentLink;
+import com.nailstudio.backend.service.PaymentInstructionEmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,7 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,6 +54,9 @@ class ReservaNailStudioControllerTest {
 
     @MockitoBean
     private MercadoPagoPaymentService mercadoPago;
+
+    @MockitoBean
+    private PaymentInstructionEmailService paymentInstructions;
 
     @MockitoBean
     private JwtService jwtService;
@@ -86,6 +91,7 @@ class ReservaNailStudioControllerTest {
                         .value("https://www.mercadopago.cl/checkout/v1/redirect?pref_id=123"));
 
         verify(mercadoPago).createPayment(any(ReservaNailStudio.class));
+        verify(paymentInstructions).sendPaymentInstructions(any(ReservaNailStudio.class));
     }
 
     @Test
@@ -100,6 +106,7 @@ class ReservaNailStudioControllerTest {
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.message")
                         .value("Mercado Pago no devolvió la URL de checkout de producción."));
+        verifyNoInteractions(paymentInstructions);
     }
 
     private String requestJson() {
