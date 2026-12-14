@@ -100,7 +100,8 @@ public class ReservaNailStudioController {
             PaymentLink link = mercadoPago.createPayment(reservation);
             reservation.setMercadoPagoPreferenceId(link.preferenceId());
             reservas.save(reservation);
-            return ResponseEntity.ok(new CheckoutResponse(link.url()));
+            return ResponseEntity.ok(
+                    new CheckoutResponse(reservation.getId(), link.url()));
         } catch (MercadoPagoNotConfiguredException exception) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("message", exception.getMessage()));
@@ -349,7 +350,7 @@ public class ReservaNailStudioController {
             CustomerRequest customer, AppointmentRequest appointment, List<ItemRequest> items, String paymentMethod) {
     }
 
-    public record CheckoutResponse(String checkoutUrl) {
+    public record CheckoutResponse(String id, String checkoutUrl) {
     }
 
     public record AvailabilitySlot(String time, boolean available) {

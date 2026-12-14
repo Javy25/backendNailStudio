@@ -81,6 +81,7 @@ class ReservaNailStudioControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestJson()))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.checkoutUrl")
                         .value("https://www.mercadopago.cl/checkout/v1/redirect?pref_id=123"));
 
