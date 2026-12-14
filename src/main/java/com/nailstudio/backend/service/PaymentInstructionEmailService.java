@@ -68,8 +68,14 @@ public class PaymentInstructionEmailService {
         try {
             mailSender.send(message);
         } catch (MailException exception) {
-            LOGGER.warn("No se pudieron enviar las instrucciones de pago para la reserva {} ({}).",
-                    reservation.getId(), exception.getClass().getSimpleName());
+            try {
+                mailSender.send(message);
+            } catch (MailException retryException) {
+                LOGGER.warn("No se pudieron enviar las instrucciones de pago para la reserva {} ({}, {}).",
+                        reservation.getId(),
+                        exception.getClass().getSimpleName(),
+                        retryException.getClass().getSimpleName());
+            }
         }
     }
 }
