@@ -9,6 +9,7 @@ import com.nailstudio.backend.repository.PromocionNailStudioRepository;
 import com.nailstudio.backend.repository.ReservaNailStudioRepository;
 import com.nailstudio.backend.repository.ServicioNailStudioRepository;
 import com.nailstudio.backend.service.MercadoPagoPaymentService;
+import com.nailstudio.backend.service.MercadoPagoPaymentService.MercadoPagoApiException;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.MercadoPagoNotConfiguredException;
 import com.nailstudio.backend.service.MercadoPagoPaymentService.PaymentLink;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -102,6 +103,9 @@ public class ReservaNailStudioController {
             return ResponseEntity.ok(new CheckoutResponse(link.url()));
         } catch (MercadoPagoNotConfiguredException exception) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("message", exception.getMessage()));
+        } catch (MercadoPagoApiException exception) {
+            return ResponseEntity.status(exception.getStatusCode())
                     .body(Map.of("message", exception.getMessage()));
         } catch (RestClientException exception) {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)

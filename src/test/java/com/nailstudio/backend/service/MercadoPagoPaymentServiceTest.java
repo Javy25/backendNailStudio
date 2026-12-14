@@ -3,6 +3,7 @@ package com.nailstudio.backend.service;
 import com.nailstudio.backend.model.ReservaNailStudio;
 import com.nailstudio.backend.repository.ReservaNailStudioRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -27,6 +28,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
 class MercadoPagoPaymentServiceTest {
 
@@ -103,6 +105,89 @@ class MercadoPagoPaymentServiceTest {
     }
 
     @Test
+    void createsProductionPreferenceAndUsesInitPoint() {
+        ReservaNailStudio reservation = reservation();
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.mercadopago.test/checkout/preferences"))
+                .andExpect(method(POST))
+                .andRespond(withSuccess("""
+                        {"id":"production-preference","init_point":"https://mercadopago.example/checkout"}
+                        """, MediaType.APPLICATION_JSON));
+
+        MercadoPagoPaymentService service = productionService(
+                mock(ReservaNailStudioRepository.class), builder);
+        var link = service.createPayment(reservation);
+
+        assertEquals("https://mercadopago.example/checkout", link.url());
+        assertEquals("production-preference", link.preferenceId());
+        server.verify();
+    }
+
+    @Test
+    void rejectsProductionPreferenceWithoutId() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.mercadopago.test/checkout/preferences"))
+                .andRespond(withSuccess("""
+                        {"init_point":"https://mercadopago.example/checkout"}
+                        """, MediaType.APPLICATION_JSON));
+
+        MercadoPagoPaymentService service = productionService(
+                mock(ReservaNailStudioRepository.class), builder);
+        MercadoPagoPaymentService.MercadoPagoApiException exception =
+                assertThrows(MercadoPagoPaymentService.MercadoPagoApiException.class,
+                        () -> service.createPayment(reservation()));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+        assertEquals("Mercado Pago no devolvió el identificador de la preferencia.",
+                exception.getMessage());
+        server.verify();
+    }
+
+    @Test
+    void rejectsProductionPreferenceWithoutInitPoint() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.mercadopago.test/checkout/preferences"))
+                .andRespond(withSuccess("""
+                        {"id":"production-preference"}
+                        """, MediaType.APPLICATION_JSON));
+
+        MercadoPagoPaymentService service = productionService(
+                mock(ReservaNailStudioRepository.class), builder);
+        MercadoPagoPaymentService.MercadoPagoApiException exception =
+                assertThrows(MercadoPagoPaymentService.MercadoPagoApiException.class,
+                        () -> service.createPayment(reservation()));
+
+        assertEquals(HttpStatus.BAD_GATEWAY, exception.getStatusCode());
+        assertEquals("Mercado Pago no devolvió la URL de checkout de producción.",
+                exception.getMessage());
+        server.verify();
+    }
+
+    @Test
+    void preservesMercadoPagoHttpStatusWhenPreferenceCreationFails() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.mercadopago.test/checkout/preferences"))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"message\":\"invalid access token\"}"));
+
+        MercadoPagoPaymentService service = productionService(
+                mock(ReservaNailStudioRepository.class), builder);
+        MercadoPagoPaymentService.MercadoPagoApiException exception =
+                assertThrows(MercadoPagoPaymentService.MercadoPagoApiException.class,
+                        () -> service.createPayment(reservation()));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+        assertEquals("Mercado Pago rechazó la solicitud de pago (HTTP 401).",
+                exception.getMessage());
+        server.verify();
+    }
+
+    @Test
     void rejectsPaymentWhenApiAmountDoesNotMatchReservation() {
         ReservaNailStudioRepository reservations = mock(ReservaNailStudioRepository.class);
         ReservaNailStudio reservation = new ReservaNailStudio();
@@ -139,5 +224,31 @@ class MercadoPagoPaymentServiceTest {
                 "mercadopago",
                 15,
                 builder);
+    }
+
+    private MercadoPagoPaymentService productionService(
+            ReservaNailStudioRepository reservations,
+            RestClient.Builder builder) {
+        return new MercadoPagoPaymentService(
+                reservations,
+                "access-token",
+                "webhook-secret",
+                "https://api.mercadopago.test",
+                false,
+                "https://backend.example.test",
+                "https://store.example.test",
+                "mercadopago",
+                15,
+                builder);
+    }
+
+    private ReservaNailStudio reservation() {
+        ReservaNailStudio reservation = new ReservaNailStudio();
+        reservation.setId("reservation-uuid");
+        reservation.setNombre("Ana");
+        reservation.setApellido("Pérez");
+        reservation.setEmail("customer@example.com");
+        reservation.setTotal(18000);
+        return reservation;
     }
 }
