@@ -57,6 +57,11 @@ public class SecurityConfig {
                         // Permitir solicitudes CORS preliminares.
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
+                        // Crear una reserva es parte del checkout público. Esta
+                        // regla debe quedar antes de las operaciones protegidas.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/reservations")
+                        .permitAll()
+
                         // Registro, inicio de sesión, recuperación y contacto.
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/clientes",
@@ -71,7 +76,6 @@ public class SecurityConfig {
                                 "/api/clientes/logout",
                                 "/api/contacto",
                                 "/api/v1/contacto",
-                                "/api/v1/reservations",
                                 "/api/v1/payments/mercadopago/webhook"
                         ).permitAll()
 

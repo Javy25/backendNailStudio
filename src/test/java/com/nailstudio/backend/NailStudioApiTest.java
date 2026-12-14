@@ -414,6 +414,16 @@ class NailStudioApiTest {
     }
 
     @Test
+    void postReservationWithoutBearerIsNotRejectedBySecurity() throws Exception {
+        mockMvc.perform(post("/api/v1/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value(org.hamcrest.Matchers.containsString("datos de contacto")));
+    }
+
+    @Test
     void paymentMethodsArePublicAndReceiptEndpointsExposeNoCustomerDetails() throws Exception {
         mockMvc.perform(get("/api/v1/payments/methods"))
                 .andExpect(status().isOk())
