@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.client.RestClientException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,18 +44,21 @@ public class ReservaNailStudioController {
     private final PromocionNailStudioRepository promociones;
     private final ClienteRepository clientes;
     private final MercadoPagoPaymentService mercadoPago;
+    private final int paymentHoldMinutes;
 
     public ReservaNailStudioController(
             ReservaNailStudioRepository reservas,
             ServicioNailStudioRepository servicios,
             PromocionNailStudioRepository promociones,
             ClienteRepository clientes,
-            MercadoPagoPaymentService mercadoPago) {
+            MercadoPagoPaymentService mercadoPago,
+            @Value("${nailstudio.payments.reservation-hold-minutes:15}") int paymentHoldMinutes) {
         this.reservas = reservas;
         this.servicios = servicios;
         this.promociones = promociones;
         this.clientes = clientes;
         this.mercadoPago = mercadoPago;
+        this.paymentHoldMinutes = Math.max(1, paymentHoldMinutes);
     }
 
     @PostMapping
@@ -95,10 +99,13 @@ public class ReservaNailStudioController {
             PaymentLink link = mercadoPago.createPayment(reservation);
             reservation.setMercadoPagoPreferenceId(link.preferenceId());
             reservas.save(reservation);
-            return ResponseEntity.ok(new CheckoutResponse(reservation.getId(), link.url()));
+            return ResponseEntity.ok(new CheckoutResponse(link.url()));
         } catch (MercadoPagoNotConfiguredException exception) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("message", exception.getMessage()));
+        } catch (RestClientException exception) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                    .body(Map.of("message", "No fue posible iniciar el checkout. Intenta nuevamente."));
         } catch (SlotUnavailableException exception) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", exception.getMessage()));
         } catch (IllegalArgumentException exception) {
@@ -137,8 +144,8 @@ public class ReservaNailStudioController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ReservationResponse> obtener(@PathVariable String id) {
-        return reservas.findById(id).map(reservation -> ResponseEntity.ok(response(reservation)))
+    public ResponseEntity<ReservationReceipt> obtener(@PathVariable String id) {
+        return reservas.findById(id).map(reservation -> ResponseEntity.ok(receipt(reservation)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -199,6 +206,11 @@ public class ReservaNailStudioController {
                 || request.items().stream().anyMatch(item -> item == null || blank(item.id()))) {
             throw new IllegalArgumentException("Completa los datos de contacto, horario y servicios.");
         }
+        String paymentMethod = blank(request.paymentMethod()) ? "mercadopago" : request.paymentMethod();
+        if (!"mercadopago".equalsIgnoreCase(paymentMethod.trim())
+                || !mercadoPago.isMethodEnabled(paymentMethod)) {
+            throw new IllegalArgumentException("El método de pago seleccionado no está habilitado.");
+        }
         if (request.items().stream().map(ItemRequest::id).distinct().count() != request.items().size()) {
             throw new IllegalArgumentException("No repitas un servicio en la misma reserva.");
         }
@@ -239,7 +251,12 @@ public class ReservaNailStudioController {
 
     private boolean isOccupied(LocalDate date, LocalTime time, int durationMinutes) {
         LocalTime requestedEnd = time.plusMinutes(durationMinutes);
-        return reservas.findByFechaAndEstadoPagoIgnoreCaseAndEstadoNotIgnoreCase(date, "Pagado", "Cancelada").stream()
+        LocalDateTime now = LocalDateTime.now();
+        return reservas.findByFecha(date).stream()
+                .filter(reservation -> !"Cancelada".equalsIgnoreCase(reservation.getEstado()))
+                .filter(reservation -> "Pagado".equalsIgnoreCase(reservation.getEstadoPago())
+                        || ("Pendiente".equalsIgnoreCase(reservation.getEstadoPago())
+                                && reservation.getFechaCreacion().plusMinutes(paymentHoldMinutes).isAfter(now)))
                 .anyMatch(reservation -> {
                     LocalTime bookedEnd = reservation.getHora().plusMinutes(
                             reservation.getItems().stream()
@@ -300,6 +317,21 @@ public class ReservaNailStudioController {
                 "mercadopago");
     }
 
+    private ReservationReceipt receipt(ReservaNailStudio reservation) {
+        return new ReservationReceipt(
+                reservation.getId(),
+                reservation.getEstado(),
+                reservation.getEstadoPago(),
+                reservation.getFecha().toString(),
+                reservation.getHora().toString(),
+                reservation.getItems().stream()
+                        .map(item -> new ServiceItem(item.getId(), item.getNombre(), item.getPrecio(), item.getDuracionMinutos()))
+                        .toList(),
+                reservation.getSubtotal(),
+                reservation.getDescuento(),
+                reservation.getTotal());
+    }
+
     public record CustomerRequest(String firstName, String lastName, String email, String phone) {
     }
 
@@ -309,10 +341,11 @@ public class ReservaNailStudioController {
     public record ItemRequest(String id, String promotionId) {
     }
 
-    public record ReservationRequest(CustomerRequest customer, AppointmentRequest appointment, List<ItemRequest> items) {
+    public record ReservationRequest(
+            CustomerRequest customer, AppointmentRequest appointment, List<ItemRequest> items, String paymentMethod) {
     }
 
-    public record CheckoutResponse(String id, String checkoutUrl) {
+    public record CheckoutResponse(String checkoutUrl) {
     }
 
     public record AvailabilitySlot(String time, boolean available) {
@@ -334,6 +367,11 @@ public class ReservaNailStudioController {
             String id, String status, String paymentStatus, String createdAt,
             Customer customer, Appointment appointment, List<ServiceItem> items,
             Integer subtotal, Integer discount, Integer total, String paymentMethod) {
+    }
+
+    public record ReservationReceipt(
+            String id, String status, String paymentStatus, String date, String time,
+            List<ServiceItem> items, Integer subtotal, Integer discount, Integer total) {
     }
 
     private static class SlotUnavailableException extends RuntimeException {

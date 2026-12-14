@@ -414,6 +414,25 @@ class NailStudioApiTest {
     }
 
     @Test
+    void paymentMethodsArePublicAndReceiptEndpointsExposeNoCustomerDetails() throws Exception {
+        mockMvc.perform(get("/api/v1/payments/methods"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        ReservaNailStudio reservation = createReservationForRoleTest();
+        mockMvc.perform(get("/api/v1/reservations/" + reservation.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reservation.getId()))
+                .andExpect(jsonPath("$.paymentStatus").value("Pagado"))
+                .andExpect(jsonPath("$.customer").doesNotExist())
+                .andExpect(jsonPath("$.items[0].name").exists());
+        mockMvc.perform(get("/api/v1/payments/mercadopago/status/" + reservation.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("Pagado"))
+                .andExpect(jsonPath("$.customer").doesNotExist());
+    }
+
+    @Test
     void checkoutAppliesOnlyTheServerConfiguredDiscountForAnOfferedService() throws Exception {
         String date = LocalDate.now().plusDays(1).toString();
         mockMvc.perform(post("/api/v1/reservations")
@@ -462,7 +481,7 @@ class NailStudioApiTest {
     }
 
     @Test
-    void availabilityDisablesPaidOverlappingSlotsButLeavesPendingBookingsAvailable() throws Exception {
+    void availabilityHoldsPendingBookingsTemporarilyAndBlocksPaidOverlappingSlots() throws Exception {
         LocalDate date = LocalDate.now().plusDays(2);
         var service = services.findById("manicure-tradicional").orElseThrow();
         ReservaNailStudio reservation = new ReservaNailStudio();
@@ -487,9 +506,17 @@ class NailStudioApiTest {
                 .formatted(date, service.getId());
         mockMvc.perform(get(availabilityUrl))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].available").value(false))
+                .andExpect(jsonPath("$[1].available").value(false));
+
+        reservation.setFechaCreacion(LocalDateTime.now().minusMinutes(16));
+        reservations.saveAndFlush(reservation);
+        mockMvc.perform(get(availabilityUrl))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].available").value(true))
                 .andExpect(jsonPath("$[1].available").value(true));
 
+        reservation.setFechaCreacion(LocalDateTime.now());
         reservation.setEstadoPago("Pagado");
         reservations.saveAndFlush(reservation);
         mockMvc.perform(get(availabilityUrl))

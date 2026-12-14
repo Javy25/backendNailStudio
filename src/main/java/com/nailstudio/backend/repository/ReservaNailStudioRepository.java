@@ -9,8 +9,5 @@ import java.util.List;
 public interface ReservaNailStudioRepository extends JpaRepository<ReservaNailStudio, String> {
     List<ReservaNailStudio> findByEmailIgnoreCase(String email);
 
-    List<ReservaNailStudio> findByFechaAndEstadoPagoIgnoreCaseAndEstadoNotIgnoreCase(
-            LocalDate fecha,
-            String estadoPago,
-            String estadoExcluido);
+    List<ReservaNailStudio> findByFecha(LocalDate fecha);
 }

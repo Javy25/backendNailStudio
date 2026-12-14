@@ -59,6 +59,9 @@ public class SecurityConfig {
                                 "/api/v1/contacto",
                                 "/api/v1/reservations",
                                 "/api/v1/payments/mercadopago/webhook").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/payments/methods",
+                                "/api/v1/payments/mercadopago/status/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations/mine")
                         .hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.GET,
