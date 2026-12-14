@@ -180,10 +180,22 @@ public class MercadoPagoPaymentService {
 
         // En sandbox se usa el enlace de prueba; en producción se usa init_point.
         String checkoutField = sandbox ? "sandbox_init_point" : "init_point";
-        if (!(response.get(checkoutField) instanceof String checkoutUrl) || checkoutUrl.isBlank()) {
-            String environment = sandbox ? "sandbox" : "producción";
-            throw new MercadoPagoApiException(HttpStatus.BAD_GATEWAY,
-                    "Mercado Pago no devolvió la URL de checkout de " + environment + ".");
+        Object rawCheckoutUrl = response.get(checkoutField);
+        String checkoutUrl;
+        if (!(rawCheckoutUrl instanceof String primaryUrl) || primaryUrl.isBlank()) {
+            if (sandbox) {
+                throw new MercadoPagoApiException(HttpStatus.BAD_GATEWAY,
+                        "Mercado Pago no devolvió la URL de checkout de sandbox.");
+            }
+            Object fallbackUrl = response.get("sandbox_init_point");
+            if (!(fallbackUrl instanceof String fallbackCheckoutUrl) || fallbackCheckoutUrl.isBlank()) {
+                String environment = sandbox ? "sandbox" : "producción";
+                throw new MercadoPagoApiException(HttpStatus.BAD_GATEWAY,
+                        "Mercado Pago no devolvió la URL de checkout de " + environment + ".");
+            }
+            checkoutUrl = fallbackCheckoutUrl;
+        } else {
+            checkoutUrl = primaryUrl;
         }
         // El frontend redirige al usuario a esta URL para ingresar la tarjeta.
         return new PaymentLink(checkoutUrl, preferenceId);
